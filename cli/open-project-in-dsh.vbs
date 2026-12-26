@@ -9,9 +9,11 @@
 '  Called by the registry entry:
 '    wscript.exe //nologo open-project-in-dsh.vbs "D:\some\folder"
 '
-'  Interpreter: PowerShell 7 when installed, otherwise the Windows
-'  PowerShell 5.1 that ships with Windows 10/11. Both run the .ps1,
-'  so neither is a prerequisite.
+'  Interpreter: the Windows PowerShell 5.1 that ships with Windows
+'  10/11 first, otherwise PowerShell 7. The built-in host can project
+'  the WinRT toast and finishes in about 2 seconds on this machine;
+'  PowerShell 7 falls back to a tray balloon that must stay alive 4.5
+'  seconds. Startup and port discovery are optimized for both hosts.
 '
 '  NOTE: keep this file pure ASCII - the VBScript engine reads it as
 '  ANSI, so a UTF-8 BOM or non-ASCII comment breaks parsing.
@@ -37,13 +39,14 @@ End If
 
 quote = Chr(34)
 
-' Prefer PowerShell 7 (faster startup); fall back to the bundled 5.1.
-psExe = "pwsh.exe"
-candidate = shell.ExpandEnvironmentStrings("%ProgramFiles%\PowerShell\7\pwsh.exe")
+' Prefer the bundled Windows PowerShell 5.1: it shows a real toast and
+' exits promptly. Fall back to PowerShell 7 when 5.1 is unavailable.
+psExe = "powershell.exe"
+candidate = shell.ExpandEnvironmentStrings("%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe")
 If fso.FileExists(candidate) Then
   psExe = quote & candidate & quote
 Else
-  candidate = shell.ExpandEnvironmentStrings("%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe")
+  candidate = shell.ExpandEnvironmentStrings("%ProgramFiles%\PowerShell\7\pwsh.exe")
   If fso.FileExists(candidate) Then
     psExe = quote & candidate & quote
   End If

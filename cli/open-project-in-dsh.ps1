@@ -168,8 +168,12 @@ function Write-DshLog {
 function Get-DshBaseUrls {
   $urls = @()
   if ($env:DSH_WEB_URL -match '^http://127\.0\.0\.1:\d+$') { $urls += $env:DSH_WEB_URL }
-  foreach ($proc in (Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue)) {
-    foreach ($conn in (Get-NetTCPConnection -OwningProcess $proc.Id -State Listen -ErrorAction SilentlyContinue)) {
+  # Electron runs many helper processes under the same executable name, but only
+  # the main process owns the web listener. Ask NetTCPIP once for all of their
+  # listening sockets; one query per helper took 8-10 seconds on a running app.
+  $processIds = @(Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
+  if ($processIds.Count -gt 0) {
+    foreach ($conn in (Get-NetTCPConnection -OwningProcess $processIds -State Listen -ErrorAction SilentlyContinue)) {
       if ($conn.LocalAddress -eq '127.0.0.1' -and $conn.LocalPort -gt 1024) {
         $urls += "http://127.0.0.1:$($conn.LocalPort)"
       }

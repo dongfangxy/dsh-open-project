@@ -1,8 +1,9 @@
 # dsh-open-project
 
-> **Current version: 1.4.0** — see [Changelog](#changelog). If you installed an earlier version,
-> update: 1.2.0 brings the DSH window to the front, and 1.3.x can start the app from a
-> non-default install directory and no longer fails silently.
+> **Current version: 1.5.0** — see [Changelog](#changelog). If you installed an earlier version,
+> update: 1.2.0 brings the DSH window to the front, 1.3.x can start the app from a non-default
+> install directory and no longer fails silently, and 1.5.0 supports DSH 0.4 route admission
+> and the environment-based workspace model.
 
 A DSH plugin for Windows: it adds **用 DeepSeek Harness 打开** ("Open in DeepSeek Harness")
 to the Explorer folder context menu, and registers the clicked folder as a project in DSH's
@@ -205,6 +206,10 @@ deletes both keys recursively.
 - **The routes live on DSH's own local web server**, which listens on loopback
   (`127.0.0.1`) — verified on this machine as `127.0.0.1:19387`. The plugin adds two exact
   paths; it does not start a server or open a port.
+- **Transport admission on DSH 0.4+**: the registration route explicitly sets `auth: "anonymous"`.
+  The Explorer launcher is a standalone PowerShell process with no browser session, so DSH 0.4's
+  default `required` policy answers 401. The route is still protected by its own mandatory custom
+  header and `Origin` check described below.
 - **`POST /.dsh-open-project`** requires the custom header `x-dsh-open-project` (403 without
   it), refuses any `Origin` that is not loopback `http` (403), refuses bodies over 64 KiB
   (413), refuses a non-JSON body (400), requires a non-empty `path` string (400), and answers
@@ -218,7 +223,8 @@ deletes both keys recursively.
   interpolated into a command line.
 - **`GET/POST /.dsh-open-project/menu`** takes no free-form input either: a write must be a
   boolean, and it selects one of two fixed actions in `cli/context-menu.ps1`. This route is
-  called by the DSH settings page itself and therefore does not require the custom header.
+  called by the DSH settings page itself and therefore does not require the custom header. It keeps
+  the web server's default admission, so only an authenticated DSH page can call it.
 - **No network access beyond `127.0.0.1`.** The plugin downloads nothing and executes nothing
   that came in over HTTP.
 
@@ -286,6 +292,18 @@ There is no build step: the files are shipped as they are, straight from the rep
 
 ## Changelog
 
+- **1.5.0** — DSH 0.4 compatibility: the registration route explicitly admits the local launcher
+  without a browser session (its custom-header and `Origin` checks remain), workspace directories
+  are read through `environments.mainDirectory`/`defaultEnvironmentId` with a fallback to the
+  0.3 `path` shape, and the response no longer relies on the removed `Workspace.path`.
+  Port discovery is also faster: one `Get-NetTCPConnection -OwningProcess` call now takes all
+  DSH PIDs instead of one CIM query per `DeepSeek Harness` Electron helper. Measured time to the
+  registration request dropped from about 10.5 seconds to about 1.9 seconds; the HTTP registration
+  itself still takes only about 64 ms. The right-click launcher now prefers the built-in Windows
+  PowerShell 5.1, which can project the WinRT toast and exit promptly, and falls back to PowerShell 7
+  only when 5.1 is unavailable. Measured launcher time dropped from about 17.3 seconds to about
+  1.9 seconds; through the wscript menu entry it measured about 2.2 seconds versus roughly 15–17
+  seconds for the old version.
 - **1.4.0** — The settings row now says what to do after DSH moves: turn the switch off and on
   again to register the new location.
 - **1.3.1** — `status` reports a stale menu entry (`stale: true`) instead of the entry silently

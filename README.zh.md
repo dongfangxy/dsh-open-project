@@ -1,7 +1,7 @@
 # dsh-open-project
 
-> **当前版本：1.4.0** —— 见[更新记录](#更新记录)。如果你装的是旧版本，建议更新：1.2.0 会把 DSH
-> 窗口带到最前，1.3.x 能从非默认安装目录启动应用，并且不再静默失败。
+> **当前版本：1.5.0** —— 见[更新记录](#更新记录)。如果你装的是旧版本，建议更新：1.2.0 会把 DSH
+> 窗口带到最前，1.3.x 能从非默认安装目录启动应用、不再静默失败，1.5.0 兼容 DSH 0.4 的路由鉴权与工作区模型。
 
 一个 Windows 上的 DSH 插件：给资源管理器的文件夹右键菜单加上「用 DeepSeek Harness 打开」，
 点一下就把该文件夹登记成 DSH 侧边栏里的一个项目；并在 DSH 的**设置 → 通用**里加一个开关，
@@ -176,6 +176,9 @@ HKCU\Software\Classes\Directory\Background\shell\OpenInDeepSeekHarness
   `powershell -NoProfile -ExecutionPolicy Bypass -File cli/context-menu.ps1 -Action disable` 可以把它完全抹掉。
 - **两条路由挂在 DSH 自己的本地 web 服务上**，该服务只监听回环地址（`127.0.0.1`）——
   本机实测是 `127.0.0.1:19387`。插件只新增两条精确路径，它自己不启动服务、不开端口。
+- **`POST /.dsh-open-project`** 在 DSH 0.4 起把路由的传输层准入显式设为 `auth: "anonymous"`：
+  发起请求的右键菜单启动脚本是独立的 PowerShell 进程，没有浏览器的登录会话；DSH 0.4 的默认
+  `required` 策略会直接返回 401。该路由并未因此对外裸奔：它仍强制校验自定义请求头与 `Origin`（见下）。
 - **`POST /.dsh-open-project`** 要求自定义请求头 `x-dsh-open-project`（缺了返回 403），
   拒绝任何非回环 `http` 的 `Origin`（403），拒绝超过 64 KiB 的请求体（413），拒绝非 JSON 体
   （400），要求 `path` 是非空字符串（400），对其他方法一律返回 405。别的网页伪造不了这条请求：
@@ -186,6 +189,7 @@ HKCU\Software\Classes\Directory\Background\shell\OpenInDeepSeekHarness
 - **`GET/POST /.dsh-open-project/menu`** 同样没有自由输入：写请求必须是布尔值，且只会选中
   `cli/context-menu.ps1` 里两个固定动作之一；宿主不是 Windows 时它直接回 `supported: false`，
   连 PowerShell 都不运行。这条路由由 DSH 设置页自己调用，因此不要求自定义请求头。
+  它保留 web 服务的默认鉴权，只有带登录态的 DSH 页面能调用。
 - **除了 `127.0.0.1` 不访问网络。** 插件不下载任何东西，也不执行任何从 HTTP 传进来的内容。
 
 ## 排查
@@ -244,6 +248,15 @@ assets/                      本文档展示的两张截图
 
 ## 更新记录
 
+- **1.5.0** —— 兼容 DSH 0.4：右键菜单的登记路由显式允许无浏览器登录态的本机启动脚本调用
+  （仍校验自定义头与 `Origin`）；读取工作区目录改为兼容 `environments.mainDirectory` 与
+  `defaultEnvironmentId`，返回结果不再引用 DSH 0.4 已移除的 `Workspace.path`。
+  同时提速端口探测：把对每个 `DeepSeek Harness` 进程逐个调用 `Get-NetTCPConnection` 改为
+  一次传入全部 DSH PID 查询监听端口，避免为 Electron 的多个辅助进程各等一次 CIM 查询；
+  实测从提交登记请求约 10.5 秒降到约 1.9 秒（实际登记 HTTP 本身仅约 64 毫秒）。
+  右键启动器优先使用系统自带的 Windows PowerShell 5.1（可原生显示 WinRT 通知并及时退出），
+  只有找不到 5.1 时才回退 PowerShell 7；启动脚本整体耗时由约 17.3 秒降到约 1.9 秒
+  （经 wscript 右键入口实测约 2.2 秒，旧版同一口径约 15–17 秒）。
 - **1.4.0** —— 设置里那一行补了一句：DSH 换了位置之后，把开关关掉再打开一次即可按新位置重新注册。
 - **1.3.1** —— `status` 会报告失效的菜单项（`stale: true`），不再出现"插件搬家后菜单项点了没反应"。
 - **1.3.0** —— 通过 `dsh://` 协议注册项找到应用，非默认安装目录也能用；失败对话框真的会弹出来；
